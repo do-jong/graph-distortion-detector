@@ -7,6 +7,9 @@ import streamlit as st
 from PIL import Image, ImageDraw
 
 st.set_page_config(page_title="그래프 왜곡 탐지 AI", page_icon="📊", layout="wide")
+# 오른쪽 위 수영·자전거 로딩 애니메이션 숨기기 (대신 '분석 중...' 표시가 나옴)
+st.markdown('<style>[data-testid="stStatusWidget"]{visibility:hidden;height:0;}</style>',
+            unsafe_allow_html=True)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MODELS = os.path.join(HERE, "models")
