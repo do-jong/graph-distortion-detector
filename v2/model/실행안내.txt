@@ -1,0 +1,50 @@
+﻿모델 실행 안내
+
+압축 푸는 위치
+1. 제출본 ZIP을 풀고, 최종모델_가중치.zip은 그 안의 모델코드 폴더에 풉니다.
+2. 모델코드/weights/faster_rcnn_graph.pt가 보이는지 확인합니다.
+3. 터미널에서 모델코드 폴더로 이동합니다. 그 폴더에 config.json, requirements.txt, modeling 폴더가 있습니다.
+
+Python 환경
+이 제출본의 확인 환경은 Windows 64비트 Python 3.11과 CPU입니다. 다른 PC에서도 기존 Python이나 가상환경을 쓸 수 있습니다. 명령에 쓰는 python은 패키지를 설치할 때와 코드를 실행할 때 같은 인터프리터여야 합니다. Python 버전이 다르면 torch 2.8.0, torchvision 0.23.0, PaddlePaddle 3.2.0을 그 환경에서 설치할 수 있는지 먼저 확인하세요. 새로 만든다면 재현에 사용한 Python 3.11을 권장합니다.
+
+Windows PowerShell에서 새 환경을 만드는 예
+    py -3.11 -m venv .venv
+    $py = '.\.venv\Scripts\python.exe'
+    & $py -m pip install torch==2.8.0 torchvision==0.23.0 --index-url https://download.pytorch.org/whl/cpu
+    & $py -m pip install -r requirements.txt
+    & $py -m pip install --force-reinstall --no-deps opencv-contrib-python==4.10.0.84
+    & $py -m modeling.predict_image '.\예제\육아휴직급여.png' --output prediction.json
+
+Linux/macOS 또는 기존 환경
+    python -V
+    python -m pip --version
+    python -m pip install -r requirements.txt
+    python -m pip install --force-reinstall --no-deps opencv-contrib-python==4.10.0.84
+    python -m modeling.predict_image './예제/육아휴직급여.png' --output prediction.json
+
+위 환경에서도 requirements.txt 설치 전에 운영체제와 CPU에 맞춰 torch 2.8.0과 torchvision 0.23.0을 설치합니다. Linux CPU는 Windows 예의 torch 설치 줄에서 & $py를 python으로 바꿔 쓸 수 있습니다. macOS는 PyTorch의 macOS 명령을 따릅니다. PaddlePaddle 휠도 운영체제와 CPU 아키텍처별로 확인이 필요합니다. Linux나 macOS에서의 실행은 이번에 확인하지 않았습니다.
+PyTorch 설치 문서 https://pytorch.org/get-started/previous-versions/
+PaddlePaddle 설치 문서 https://github.com/PaddlePaddle/PaddleOCR/blob/main/docs/version3.x/paddlepaddle_installation.en.md
+
+첫 실행에서는 OCR 모델을 받기 위해 인터넷 연결이 필요합니다. Windows에서 OCR 캐시 경로에 한글이 있다고 오류가 나면 쓰기 가능한 영문 폴더를 PADDLE_PDX_CACHE_HOME으로 지정한 뒤 실행합니다. 예를 들어 PowerShell에서 $env:PADDLE_PDX_CACHE_HOME = 'C:\work\ocr-cache' 로 지정합니다.
+
+예제 출력
+성공하면 그래프 1개와 숫자 4개가 나오고 prediction.json이 생깁니다. 42%, 58%, 76,768명, 107,559명을 확인할 수 있습니다. 다른 이미지로 시험하려면 마지막 줄의 예제 경로만 바꾸세요.
+
+웹이나 화면 캡처 코드에 붙일 때
+모델코드 폴더가 Python import 경로에 있도록 하고 아래 인터페이스를 사용합니다.
+
+    from modeling.inference import GraphRecognizer
+
+    recognizer = GraphRecognizer()                         # 서버나 작업 스레드 시작 때 한 번
+    file_result = recognizer.predict_file('chart.png')       # 로컬 파일
+    upload_result = recognizer.predict_bytes(image_bytes)  # 업로드에서 읽은 원본 바이트
+    frame_result = recognizer.predict_bgr(frame)            # OpenCV BGR, uint8, H×W×3
+    recognizer.close()                                     # 프로그램 종료 시
+
+웹에서는 Python 백엔드에서 분석한 결과를 JSON으로 보내고, 화면에서 그래프 박스와 숫자 위치를 그릴 수 있습니다. upload_result['graphs']의 box는 탐지 박스, roi는 OCR이 읽은 영역입니다. numbers에는 인식한 text와 box가 있습니다. 좌표는 입력 이미지 기준의 픽셀 좌표 [왼쪽, 위, 오른쪽, 아래]입니다. image_size의 width와 height를 사용하면 화면에 줄여 표시할 때 위치를 맞추기 쉽습니다.
+
+화면 캡처에서는 predict_bgr를 UI 스레드 밖에서 호출하고, 분석 중 들어온 프레임은 최신 한 장만 유지하는 편이 좋습니다. RGB/BGRA를 얻는 캡처 도구라면 먼저 BGR로 변환합니다. 한 인식기의 호출은 내부에서 순서대로 처리됩니다. 저장 이미지 CPU 실험에서 이미지 한 장을 읽는 데 수 초가 걸렸으므로, 모든 프레임을 즉시 처리할 수 있는지는 팀원 PC에서 별도로 확인하세요.
+
+결과 확인만 필요하면 코드 실행 없이 01 PDF의 비교 그래프와 02 PDF의 이미지별 목차를 열면 됩니다.

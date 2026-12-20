@@ -1,0 +1,61 @@
+{
+  "selected": "F",
+  "anchor": "D",
+  "settings": {
+    "F": {
+      "det": "faster",
+      "ocr": "base",
+      "margin": "expanded",
+      "retry": true
+    }
+  },
+  "margins": {
+    "legacy": [
+      0.23,
+      0.16,
+      0.23,
+      0.16
+    ],
+    "pie": [
+      0.7,
+      0.25,
+      0.7,
+      0.25
+    ],
+    "bar": [
+      0.35,
+      0.32,
+      0.23,
+      0.2
+    ]
+  },
+  "retry_policy": {
+    "confidence": 0.86,
+    "small_confidence": 0.95,
+    "small_height": 12,
+    "edge_px": 3,
+    "max_per_graph": 2,
+    "expansion": 2.7,
+    "separate_unit_gap_height": 1.3
+  },
+  "paddle_settings": {
+    "base": {
+      "base": true
+    },
+    "final": {
+      "scale": 2.0,
+      "det": 0.38,
+      "expand": 1.8,
+      "confidence": 0.45
+    }
+  },
+  "detectors": {
+    "faster": {
+      "file": "weights/faster_rcnn_graph.pt",
+      "sha256": "83eb4d69d6ced3bd6f4e51b2a719526808f7883132df8e83ac1f96fa5eebd6ae",
+      "size": 320,
+      "nms": 0.35,
+      "confidence": 0.25
+    }
+  }
+}
