@@ -272,8 +272,9 @@ def distortion(frame,graphs):
             pick=max(detect_opencv(frame[y:v,x:u]),key=lambda item:len(item.bars),default=None)
             bars=[(a+x,b+y,w,h) for a,b,w,h in pick.bars] if pick else ()
             r=analyze_chart(bars,digits)
-            out.append(dict(graph=graph['graph'],kind=kind,baseline=r.baseline,checks=[('축 시작값',r.truncated.label,r.truncated.reason),
-                                                                  ('높이 불일치',r.mismatch.label,r.mismatch.reason)],detail=[]))
+            out.append(dict(graph=graph['graph'],kind=kind,baseline=r.baseline,verdict=r.verdict,verdict_reason=r.verdict_reason,
+                            checks=[('축 시작값',r.truncated.label,r.truncated.reason),
+                                    ('높이 불일치',r.mismatch.label,r.mismatch.reason)],detail=[]))
         else:
             pad=round(.18*max(u-x,v-y))
             left,top,right,bottom=clip((x,y,u,v),frame,pad)

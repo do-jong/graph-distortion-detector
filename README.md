@@ -8,7 +8,7 @@
 
 구성
 - `app.py`: Streamlit 화면
-- `model/`: 팀원 모델 코드 원본 (수정 없음)
+- `model/`: 팀원 모델 코드 (판정규칙 v3 추가: chart_analysis.py, modeling/v2.py)
 - `weights_parts/`: GitHub 용량 제한 때문에 나눈 가중치. 실행 시 `model/weights/`에 합치고 지문(sha256)을 검사
 - `examples/`: 예시 그래프
 

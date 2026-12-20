@@ -24,6 +24,7 @@ EXAMPLE_FILES = ["01_뉴스예시_분기판매실적.png", "02_막대_정상.png
                  "10_정부보도자료_기초연구예산.png"]
 
 FLAG, OK, HOLD = "가능성 있음", "이상 없음", "판단 보류"
+VERDICT_KR = {"Y축절단": "Y축 절단", "막대비례": "막대·도형 비례 왜곡", "불균등눈금": "불균등 눈금"}
 RED, GREEN, GRAY = "#D93025", "#1E8E3E", "#80868B"
 KIND_KR = {"bar": "막대그래프", "pie": "원그래프"}
 
@@ -56,8 +57,17 @@ def summarize(result):
     graphs = result["graphs"]
     if not graphs:
         return "판정 대상 아님", GRAY, "막대그래프나 원그래프를 찾지 못했습니다. 이 모델은 막대·원그래프만 판정합니다."
-    flags, holds = [], []
+    flags, holds, oks = [], [], []
     for item in result["distortion"]:
+        if item["kind"] == "bar" and "verdict" in item:   # 막대그래프는 판정규칙(v3)의 최종 판정을 사용
+            v, why = item["verdict"], item.get("verdict_reason", "")
+            if v in VERDICT_KR:
+                flags.append((VERDICT_KR[v], why))
+            elif v == "정상":
+                oks.append(why)
+            else:
+                holds.append(why)
+            continue
         for name, label, reason in item["checks"]:
             if label == FLAG:
                 if item["kind"] == "pie":
@@ -73,8 +83,8 @@ def summarize(result):
         names = list(dict.fromkeys(c for c, _ in flags))
         return " · ".join(names), RED, " / ".join(dict.fromkeys(r for _, r in flags))
     if holds:
-        return "판정 보류", GRAY, " / ".join(dict.fromkeys(holds))
-    return "정상", GREEN, "축 시작값, 높이 비율, 조각 크기에서 이상을 찾지 못했습니다."
+        return "판정 보류", GRAY, " / ".join(dict.fromkeys(h for h in holds if h)) or "판정에 필요한 숫자를 충분히 읽지 못했습니다."
+    return "정상", GREEN, " / ".join(dict.fromkeys(o for o in oks if o)) or "축 시작값, 높이 비율, 조각 크기에서 이상을 찾지 못했습니다."
 
 
 def draw(img, result):
@@ -104,6 +114,7 @@ with st.expander("판정 기준 보기"):
         "- **Y축 절단**: 막대그래프 세로축이 0이 아닌 값에서 시작\n"
         "- **막대·도형 비례 왜곡**: 막대 높이 비율이 적힌 숫자 비율과 다름\n"
         "- **원그래프 비율 왜곡**: 적힌 %의 합이 100이 아니거나, 조각 크기가 적힌 %와 다름\n"
+        "- **불균등 눈금**: 눈금이 화면에서는 같은 간격인데 숫자 간격이 서로 다름\n"
         "- **판정 대상**: 막대그래프와 원그래프 (꺾은선 등 다른 그래프는 판정하지 않음)")
 
 left, right = st.columns([1, 1.25], gap="large")

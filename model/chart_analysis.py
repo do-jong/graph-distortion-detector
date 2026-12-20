@@ -59,6 +59,8 @@ class Report:
     truncated: Verdict
     mismatch: Verdict
     unassigned: tuple[str, ...] = ()
+    verdict: str = "보류"          # 최종 판정: 정상 / Y축절단 / 막대비례 / 불균등눈금 / 보류
+    verdict_reason: str = ""
 
     @property
     def comparison(self):
@@ -208,6 +210,54 @@ def _fit_axis(ticks):
     return (slope, intercept, spacing, interval, ticks[0].unit), ""
 
 
+
+# ---- v3 추가: 축이 없을 때 / 눈금이 고르지 않을 때 판정 -------------------------
+RATIO_TOLERANCE = 0.06      # 막대 높이 비율과 표기값 비율의 허용 오차 (6%)
+UNEVEN_PIXEL_CV = 0.15      # 눈금 간격(픽셀)이 이 정도 이하로 일정하고
+UNEVEN_VALUE_CV = 0.25      # 눈금 숫자 간격이 이 이상 들쭉날쭉하면 불균등 눈금
+
+
+def _uneven_ticks(ticks):
+    """눈금이 화면에서는 같은 간격인데 숫자 간격은 다르면 불균등 눈금."""
+    if len(ticks) < settings.MIN_TICKS:
+        return None
+    pos = np.array([t.y for t in ticks], float)
+    val = np.array([t.value for t in ticks], float)
+    dp, dv = np.diff(pos), -np.diff(val)          # 위에서 아래로 정렬: 값은 줄어들어야 함
+    if np.any(dp <= 0) or np.any(dv <= 0):
+        return None
+    pcv = dp.std() / dp.mean()
+    vcv = dv.std() / dv.mean()
+    if pcv <= UNEVEN_PIXEL_CV and vcv >= UNEVEN_VALUE_CV:
+        steps = ", ".join(format_value(x) for x in sorted(val))
+        return f"눈금이 화면에서는 같은 간격인데 숫자 간격이 서로 다릅니다 ({steps})."
+    return None
+
+
+def _ratio_check(bars, labels, baseline_y):
+    """축 없이 표기값만으로 판정: 막대 높이가 숫자에 비례하는지 확인 (Lie Factor)."""
+    pairs = [(baseline_y - y, label.value) for (_, y, _, _), label in zip(bars, labels)
+             if label is not None and label.value > 0 and baseline_y - y > 0]
+    if len(pairs) < 2:
+        return None, "표기값을 읽은 막대가 2개 미만입니다."
+    h = np.array([p[0] for p in pairs], float)
+    v = np.array([p[1] for p in pairs], float)
+    k = h / v
+    err = np.abs(k / np.median(k) - 1)
+    if err.max() <= RATIO_TOLERANCE:
+        return "정상", f"{len(pairs)}개 막대의 높이 비율이 표기값 비율과 {RATIO_TOLERANCE:.0%} 안에서 일치합니다."
+    lie = (h.max() / h.min()) / (v.max() / v.min())
+    if len(pairs) >= 3:
+        a, b = np.polyfit(v, h, 1)
+        resid = np.abs(h - (a * v + b)).max() / (h.max() - h.min() + 1e-9)
+        zero = -b / a if a > 0 else None
+        if a > 0 and b < 0 and resid <= RATIO_TOLERANCE and zero is not None and zero > 0.05 * v.min():
+            return "Y축절단", (f"막대 높이가 숫자에 비례하지 않고, 약 {format_value(zero)}에서 시작한 것처럼 그려졌습니다 "
+                               f"(Lie Factor {lie:.2f}).")
+    worst = int(err.argmax())
+    return "막대비례", f"막대 높이 비율이 표기값 비율과 최대 {err.max():.0%} 다릅니다 (Lie Factor {lie:.2f})."
+
+
 def analyze_chart(bars, tokens):
     """OCR 위치와 막대 픽셀 좌표로 두 검사를 독립적으로 계산한다."""
     if not bars:
@@ -226,8 +276,18 @@ def analyze_chart(bars, tokens):
     fitted, reason = _fit_axis(ticks)
     estimates = [None] * len(bars)
     if fitted is None:
+        uneven = _uneven_ticks(ticks)
+        if uneven:
+            flag = Verdict("flag", uneven)
+            return Report(ticks, labels, None, tuple(estimates), Verdict("hold", reason), flag, (), "불균등눈금", uneven)
+        verdict, why = _ratio_check(bars, labels, baseline_y)
         hold = Verdict("hold", reason)
-        return Report(ticks, labels, None, tuple(estimates), hold, hold)
+        if verdict is None:
+            return Report(ticks, labels, None, tuple(estimates), hold, hold, (), "보류", why)
+        state = "ok" if verdict == "정상" else "flag"
+        trunc = Verdict(state if verdict in ("정상", "Y축절단") else "hold", why if verdict != "막대비례" else reason)
+        mism = Verdict(state if verdict in ("정상", "막대비례") else "hold", why if verdict != "Y축절단" else reason)
+        return Report(ticks, labels, None, tuple(estimates), trunc, mism, (), verdict, why)
 
     slope, intercept, spacing, interval, unit = fitted
 
@@ -276,4 +336,13 @@ def analyze_chart(bars, tokens):
         mismatch = Verdict("hold", ", ".join(skipped) + " 때문에 모든 막대를 비교할 수 없습니다.")
     else:
         mismatch = Verdict("ok", f"{len(bars)}개 막대의 표기값이 높이 환산값과 허용 오차 안에서 일치합니다.")
-    return Report(ticks, labels, baseline, tuple(estimates), truncated, mismatch)
+    if truncated.state == "flag":
+        verdict, why = "Y축절단", truncated.reason
+    elif mismatch.state == "flag":
+        verdict, why = "막대비례", mismatch.reason
+    elif "ok" in (truncated.state, mismatch.state):
+        verdict, why = "정상", truncated.reason if truncated.state == "ok" else mismatch.reason
+    else:
+        verdict, why = _ratio_check(bars, labels, baseline_y)
+        verdict = verdict or "보류"
+    return Report(ticks, labels, baseline, tuple(estimates), truncated, mismatch, (), verdict, why)
